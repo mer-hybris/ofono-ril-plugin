@@ -18,6 +18,7 @@
 #include "ril_sim_card.h"
 #include "ril_radio.h"
 #include "ril_util.h"
+#include "ril_vendor.h"
 #include "ril_log.h"
 
 #include <grilio_channel.h>
@@ -41,6 +42,7 @@ struct ril_cell_info {
 	GRilIoChannel *io;
 	struct ril_radio *radio;
 	struct ril_sim_card *sim_card;
+	struct ril_vendor *vendor;
 	gulong radio_state_event_id;
 	gulong sim_status_event_id;
 	gboolean sim_card_ready;
@@ -300,7 +302,8 @@ static gboolean ril_cell_info_parse_cell(GRilIoParser *rilp, guint v,
 	return FALSE;
 }
 
-static GPtrArray *ril_cell_info_parse_list(guint v, const void *data, guint len)
+static GPtrArray *ril_cell_info_parse_list(RilCellInfo *self, guint v,
+					const void *data, guint len)
 {
 	GPtrArray *l = NULL;
 	GRilIoParser rilp;
@@ -314,6 +317,7 @@ static GPtrArray *ril_cell_info_parse_list(guint v, const void *data, guint len)
 		DBG("%d cell(s):", n);
 		for (i=0; i<n && ril_cell_info_parse_cell(&rilp, v, &c); i++) {
 			if (c) {
+				ril_vendor_cell_info_fixup(self->vendor, c);
 				g_ptr_array_add(l, c);
 			}
 		}
@@ -332,7 +336,7 @@ static void ril_cell_info_list_changed_cb(GRilIoChannel *io, guint code,
 
 	DBG_(self, "");
 	ril_cell_info_update_cells(self, ril_cell_info_parse_list
-						(io->ril_version, data, len));
+					(self, io->ril_version, data, len));
 }
 
 static void ril_cell_info_list_cb(GRilIoChannel *io, int status,
@@ -345,7 +349,8 @@ static void ril_cell_info_list_cb(GRilIoChannel *io, int status,
 	self->query_id = 0;
 	ril_cell_info_update_cells(self,
 		(status == RIL_E_SUCCESS && self->enabled) ?
-		ril_cell_info_parse_list(io->ril_version, data, len) : NULL);
+		ril_cell_info_parse_list(self, io->ril_version, data, len) :
+		NULL);
 }
 
 static void ril_cell_info_set_rate_cb(GRilIoChannel *io, int status,
@@ -519,13 +524,14 @@ void ril_cell_info_set_enabled_proc(struct ofono_cell_info *info,
 
 struct ofono_cell_info *ril_cell_info_new(GRilIoChannel *io,
 	const char *log_prefix, struct ril_radio *radio,
-	struct ril_sim_card *sim_card)
+	struct ril_sim_card *sim_card, struct ril_vendor *vendor)
 {
 	RilCellInfo *self = g_object_new(THIS_TYPE, 0);
 
 	self->io = grilio_channel_ref(io);
 	self->radio = ril_radio_ref(radio);
 	self->sim_card = ril_sim_card_ref(sim_card);
+	self->vendor = ril_vendor_ref(vendor);
 	self->log_prefix = (log_prefix && log_prefix[0]) ?
 		g_strconcat(log_prefix, " ", NULL) : g_strdup("");
 	DBG_(self, "");
@@ -596,6 +602,7 @@ static void ril_cell_info_finalize(GObject *object)
 	grilio_channel_unref(self->io);
 	ril_radio_unref(self->radio);
 	ril_sim_card_unref(self->sim_card);
+	ril_vendor_unref(self->vendor);
 	G_OBJECT_CLASS(PARENT_CLASS)->finalize(object);
 }
 

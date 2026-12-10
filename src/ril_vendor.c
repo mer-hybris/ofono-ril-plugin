@@ -125,6 +125,13 @@ gboolean ril_vendor_signal_strength_parse(RilVendor *self,
 			signal_strength_parse(self, signal_strength, rilp);
 }
 
+void ril_vendor_cell_info_fixup(RilVendor *self, struct ofono_cell *cell)
+{
+	if (G_LIKELY(self)) {
+		RIL_VENDOR_GET_CLASS(self)->cell_info_fixup(self, cell);
+	}
+}
+
 static void ril_vendor_default_set_network(RilVendor *self,
 						struct ril_network *network)
 {
@@ -176,6 +183,11 @@ static gboolean ril_vendor_default_signal_strength_parse(RilVendor *self,
 	return FALSE;
 }
 
+static void ril_vendor_default_cell_info_fixup(RilVendor *self,
+			struct ofono_cell *cell)
+{
+}
+
 void ril_vendor_init_base(RilVendor *self, GRilIoChannel *io)
 {
 	self->io = grilio_channel_ref(io);
@@ -207,6 +219,7 @@ static void ril_vendor_class_init(RilVendorClass* klass)
     klass->data_call_req = ril_vendor_default_data_call_req;
     klass->data_call_parse = ril_vendor_default_data_call_parse;
     klass->signal_strength_parse = ril_vendor_default_signal_strength_parse;
+    klass->cell_info_fixup = ril_vendor_default_cell_info_fixup;
 }
 
 /*

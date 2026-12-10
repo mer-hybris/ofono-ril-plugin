@@ -1079,7 +1079,7 @@ static void ril_plugin_slot_connected(RilSlot *slot)
 	GASSERT(!slot->cell_info);
 	if (slot->io->ril_version >= 9) {
 		slot->cell_info = ril_cell_info_new(slot->io, log_prefix,
-				slot->radio, slot->sim_card);
+				slot->radio, slot->sim_card, slot->vendor);
 	}
 
 	GASSERT(!slot->caps);

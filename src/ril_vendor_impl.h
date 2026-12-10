@@ -46,6 +46,7 @@ typedef struct ril_vendor_class {
 	gboolean (*signal_strength_parse)(RilVendor *vendor,
 			struct ril_vendor_signal_strength *signal_strength,
 			GRilIoParser *rilp);
+	void (*cell_info_fixup)(RilVendor *vendor, struct ofono_cell *cell);
 } RilVendorClass;
 
 GType ril_vendor_get_type(void);

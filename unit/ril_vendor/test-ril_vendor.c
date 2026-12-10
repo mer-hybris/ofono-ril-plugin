@@ -22,6 +22,7 @@
 #include "ril_log.h"
 
 #include <ofono/gprs.h>
+#include <ofono/cell-info.h>
 
 #include <grilio_request.h>
 #include <grilio_parser.h>
@@ -89,6 +90,7 @@ static void test_null(void)
 	ril_vendor_set_network(NULL, NULL);
 	ril_vendor_data_call_parse(NULL, NULL, 0, NULL);
 	ril_vendor_get_defaults(NULL, NULL);
+	ril_vendor_cell_info_fixup(NULL, NULL);
 	g_assert(!ril_vendor_find_driver(NULL));
 	g_assert(!ril_vendor_create(NULL, NULL, NULL, NULL));
 	g_assert(!ril_vendor_ref(NULL));
@@ -128,6 +130,7 @@ static void test_base(void)
 	TestNetwork *network = g_object_new(test_network_get_type(), NULL);
 	const struct ril_vendor_driver *driver;
 	struct ril_vendor *base;
+	struct ofono_cell cell;
 
 	/* Create test vendor which does nothing but extends the base */
 	driver = ril_vendor_find_driver(test_driver.name);
@@ -145,6 +148,13 @@ static void test_base(void)
 	g_assert(!ril_vendor_data_call_req(base, 0, RIL_DATA_PROFILE_DEFAULT,
 				NULL, NULL, NULL, RIL_AUTH_NONE, NULL));
 	g_assert(!ril_vendor_data_call_parse(base, NULL, 0, NULL));
+
+	/* Base vendor leaves cells alone */
+	memset(&cell, 0, sizeof(cell));
+	cell.type = OFONO_CELL_TYPE_GSM;
+	cell.info.gsm.signalStrength = 40;
+	ril_vendor_cell_info_fixup(base, &cell);
+	g_assert_cmpint(cell.info.gsm.signalStrength, ==, 40);
 
 	g_assert(ril_vendor_ref(base) == base);
 	ril_vendor_unref(base);
@@ -172,6 +182,64 @@ static void test_mtk(void)
 	g_object_unref(network);
 	g_assert(!ril_vendor_request_to_string(mtk, 0));
 	g_assert(!ril_vendor_event_to_string(mtk, 0));
+	ril_vendor_unref(mtk);
+}
+
+static int test_mtk_fixup(struct ril_vendor *mtk, enum ofono_cell_type type,
+								int strength)
+{
+	struct ofono_cell cell;
+
+	memset(&cell, 0, sizeof(cell));
+	cell.type = type;
+	switch (type) {
+	case OFONO_CELL_TYPE_GSM:
+		cell.info.gsm.signalStrength = strength;
+		ril_vendor_cell_info_fixup(mtk, &cell);
+		return cell.info.gsm.signalStrength;
+	case OFONO_CELL_TYPE_WCDMA:
+		cell.info.wcdma.signalStrength = strength;
+		ril_vendor_cell_info_fixup(mtk, &cell);
+		return cell.info.wcdma.signalStrength;
+	case OFONO_CELL_TYPE_LTE:
+		cell.info.lte.signalStrength = strength;
+		ril_vendor_cell_info_fixup(mtk, &cell);
+		return cell.info.lte.signalStrength;
+	default:
+		break;
+	}
+	return strength;
+}
+
+static void test_mtk_cell_info(void)
+{
+	const struct ril_vendor_driver *driver = ril_vendor_find_driver("mtk");
+	struct ril_slot_config config;
+	struct ril_vendor *mtk;
+
+	g_assert(driver);
+	memset(&config, 0, sizeof(config));
+	mtk = ril_vendor_create(driver, NULL, NULL, &config);
+	g_assert(mtk);
+
+	/* GSM RXLEV (-110 + n dBm) => RSSI (-113 + 2n dBm) */
+	g_assert_cmpint(test_mtk_fixup(mtk, OFONO_CELL_TYPE_GSM, 0), ==, 1);
+	g_assert_cmpint(test_mtk_fixup(mtk, OFONO_CELL_TYPE_GSM, 1), ==, 2);
+	g_assert_cmpint(test_mtk_fixup(mtk, OFONO_CELL_TYPE_GSM, 20), ==, 11);
+	g_assert_cmpint(test_mtk_fixup(mtk, OFONO_CELL_TYPE_GSM, 40), ==, 21);
+	g_assert_cmpint(test_mtk_fixup(mtk, OFONO_CELL_TYPE_GSM, 59), ==, 31);
+	g_assert_cmpint(test_mtk_fixup(mtk, OFONO_CELL_TYPE_GSM, 63), ==, 31);
+
+	/* Unknown/invalid values are left alone */
+	g_assert_cmpint(test_mtk_fixup(mtk, OFONO_CELL_TYPE_GSM, 99), ==, 99);
+	g_assert_cmpint(test_mtk_fixup(mtk, OFONO_CELL_TYPE_GSM, -1), ==, -1);
+	g_assert_cmpint(test_mtk_fixup(mtk, OFONO_CELL_TYPE_GSM,
+		OFONO_CELL_INVALID_VALUE), ==, OFONO_CELL_INVALID_VALUE);
+
+	/* Other cell types are not touched */
+	g_assert_cmpint(test_mtk_fixup(mtk, OFONO_CELL_TYPE_WCDMA, 40), ==, 40);
+	g_assert_cmpint(test_mtk_fixup(mtk, OFONO_CELL_TYPE_LTE, 40), ==, 40);
+
 	ril_vendor_unref(mtk);
 }
 
@@ -381,6 +449,7 @@ int main(int argc, char *argv[])
 	g_test_add_func(TEST_("drivers"), test_drivers);
 	g_test_add_func(TEST_("base"), test_base);
 	g_test_add_func(TEST_("mtk"), test_mtk);
+	g_test_add_func(TEST_("mtk_cell_info"), test_mtk_cell_info);
 	g_test_add_func(TEST_("mtk1"), test_mtk1);
 	g_test_add_func(TEST_("mtk2"), test_mtk2);
 	test_init(&test_opt, argc, argv);

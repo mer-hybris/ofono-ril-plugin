@@ -22,7 +22,8 @@
 
 struct ofono_cell_info *ril_cell_info_new(GRilIoChannel *io,
 			const char *log_prefix, struct ril_radio *radio,
-			struct ril_sim_card *sim_card);
+			struct ril_sim_card *sim_card,
+			struct ril_vendor *vendor);
 
 #endif /* RIL_CELL_INFO_H */
 

@@ -19,6 +19,8 @@
 
 #include "ril_types.h"
 
+struct ofono_cell;
+
 struct ril_vendor_defaults {
 	gboolean empty_pin_query;
 	gboolean legacy_imei_query;
@@ -75,6 +77,8 @@ gboolean ril_vendor_data_call_parse(struct ril_vendor *vendor,
 gboolean ril_vendor_signal_strength_parse(struct ril_vendor *vendor,
 			struct ril_vendor_signal_strength *signal_strength,
 			GRilIoParser *rilp);
+void ril_vendor_cell_info_fixup(struct ril_vendor *vendor,
+			struct ofono_cell *cell);
 
 /* Put vendor driver descriptors to the "__vendor" section */
 #define RIL_VENDOR_DRIVER_DEFINE(name) const struct ril_vendor_driver name \
