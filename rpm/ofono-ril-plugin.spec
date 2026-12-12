@@ -1,6 +1,6 @@
 Name: ofono-ril-plugin
 
-Version: 1.0.7
+Version: 1.0.8
 Release: 1
 Summary: Ofono legacy RIL plugin
 License: GPLv2
@@ -27,6 +27,9 @@ BuildRequires: pkgconfig(libmce-glib) >= %{libmce_version}
 BuildRequires: pkgconfig(rpm)
 %define license_support %(pkg-config --exists 'rpm >= 4.11'; echo $?)
 
+# make_build macro appeared in rpm 4.12
+%{!?make_build:%define make_build make %{_smp_mflags}}
+
 %define plugin_dir %(pkg-config ofono --variable=plugindir)
 %define config_dir /etc/ofono/
 
@@ -44,20 +47,18 @@ This package provides default configs for ofono
 %setup -q -n %{name}-%{version}
 
 %build
-make %{_smp_mflags} LIBDIR=%{_libdir} KEEP_SYMBOLS=1 release
+%make_build LIBDIR=%{_libdir} KEEP_SYMBOLS=1 release
 
 %check
 make test
 
 %install
-rm -rf %{buildroot}
 make LIBDIR=%{_libdir} DESTDIR=%{buildroot} install
 mkdir -p %{buildroot}%{config_dir}
 install -m 644 ril_subscription.conf %{buildroot}%{config_dir}
 
 %files
 %dir %{plugin_dir}
-%defattr(-,root,root,-)
 %{plugin_dir}/rilplugin.so
 %if %{license_support} == 0
 %license LICENSE
@@ -65,5 +66,4 @@ install -m 644 ril_subscription.conf %{buildroot}%{config_dir}
 
 %files -n ofono-configs-mer
 %dir %{config_dir}
-%defattr(-,root,root,-)
 %config %{config_dir}/ril_subscription.conf
