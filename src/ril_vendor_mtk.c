@@ -30,6 +30,7 @@
 
 #include <ofono/watch.h>
 #include <ofono/gprs.h>
+#include <ofono/cell-info.h>
 
 #define SET_INITIAL_ATTACH_APN_TIMEOUT (20*1000)
 
@@ -494,6 +495,25 @@ static gboolean ril_vendor_mtk_signal_strength_parse(RilVendor *vendor,
 				signal_strength_parse(vendor, signal, rilp);
 }
 
+static void ril_vendor_mtk_cell_info_fixup(RilVendor *vendor,
+						struct ofono_cell *cell)
+{
+	/*
+	 * MTK RIL fills RIL_GW_SignalStrength of GSM cells with RXLEV
+	 * (0-63, TS 45.008 8.1.4, -110 + n dBm) rather than with RSSI
+	 * (0-31, TS 27.007 8.5, -113 + 2n dBm). Convert it, rounding down
+	 * the even RXLEV values which fall between two RSSI steps.
+	 */
+	if (cell->type == OFONO_CELL_TYPE_GSM) {
+		struct ofono_cell_info_gsm *gsm = &cell->info.gsm;
+		const int rxlev = gsm->signalStrength;
+
+		if (rxlev >= 0 && rxlev <= 63) {
+			gsm->signalStrength = MIN((rxlev + 3) / 2, 31);
+		}
+	}
+}
+
 static void ril_vendor_mtk_get_defaults(struct ril_vendor_defaults *defaults)
 {
 	/*
@@ -592,6 +612,7 @@ static void ril_vendor_mtk_class_init(RilVendorMtkClass* klass)
 	klass->data_call_req = ril_vendor_mtk_data_call_req;
 	klass->data_call_parse = ril_vendor_mtk_data_call_parse;
 	klass->signal_strength_parse = ril_vendor_mtk_signal_strength_parse;
+	klass->cell_info_fixup = ril_vendor_mtk_cell_info_fixup;
 }
 
 static const struct ril_mtk_flavor ril_mtk_flavor1 = {
